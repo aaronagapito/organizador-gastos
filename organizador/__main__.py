@@ -7,22 +7,33 @@ Permite rodar o organizador pela linha de comando:
 import sys
 
 from organizador.extracao import ler_pasta
+from organizador.transformacao import gastos_por_categoria, transformar
+
+
+def formatar_reais(valor):
+    texto = f"{valor:,.2f}"
+    texto = texto.replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"R$ {texto}"
 
 
 def main():
     pasta = sys.argv[1] if len(sys.argv) > 1 else "dados/exemplo"
-    transacoes = ler_pasta(pasta)
+    transacoes = transformar(ler_pasta(pasta))
 
-    entradas = transacoes[transacoes["valor"] > 0]["valor"].sum()
-    saidas = transacoes[transacoes["valor"] < 0]["valor"].sum()
+    receitas = transacoes[transacoes["tipo"] == "receita"]["valor"].sum()
+    despesas = -transacoes[transacoes["tipo"] == "despesa"]["valor"].sum()
+    transferencias = (transacoes["tipo"] == "transferencia").sum()
 
-    print(f"Transações lidas: {len(transacoes)}")
+    print(f"Transações: {len(transacoes)}")
     print(f"Período: {transacoes['data'].min()} a {transacoes['data'].max()}")
-    print(f"Por origem: {transacoes['origem'].value_counts().to_dict()}")
-    print(f"Entradas: R$ {entradas:,.2f}")
-    print(f"Saídas:   R$ {saidas:,.2f}")
+    print(f"Receitas: {formatar_reais(receitas)}")
+    print(f"Despesas: {formatar_reais(despesas)}")
+    print(f"Saldo:    {formatar_reais(receitas - despesas)}")
+    print(f"Transferências (fora do cálculo): {transferencias}")
     print()
-    print(transacoes.head(10).to_string(index=False))
+    print("Gastos por categoria:")
+    for categoria, valor in gastos_por_categoria(transacoes).items():
+        print(f"  {categoria:<14} {formatar_reais(valor):>14}")
 
 
 if __name__ == "__main__":
