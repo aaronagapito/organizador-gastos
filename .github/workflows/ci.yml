@@ -31,4 +31,51 @@ jobs:
         run: python -m pytest -v
 
       - name: Executar o pipeline com os dados de exemplo
-        run: python -m organizador dados/exemplo
+        run: |
+          python -m organizador importar dados/exemplo
+          python -m organizador resumo
+
+  postgresql:
+    name: Testes com PostgreSQL
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: organizador
+          POSTGRES_USER: organizador
+          POSTGRES_PASSWORD: organizador
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U organizador"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://organizador:organizador@localhost:5432/organizador
+      DATABASE_URL: postgresql+psycopg://organizador:organizador@localhost:5432/organizador
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Instalar o Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Instalar as dependências
+        run: pip install -r requirements.txt
+
+      - name: Rodar os testes com PostgreSQL
+        run: python -m pytest -v
+
+      - name: Importar os dados de exemplo duas vezes (a segunda não deve duplicar nada)
+        run: |
+          python -m organizador importar dados/exemplo
+          python -m organizador importar dados/exemplo | tee saida.txt
+          grep -q "0 transações novas, 54 já existentes" saida.txt
