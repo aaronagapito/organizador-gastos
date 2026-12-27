@@ -4,7 +4,7 @@
 
 Pipeline de dados (ETL) em Python que reúne extratos bancários e faturas de cartão de crédito, padroniza e categoriza as transações, armazena o histórico em um banco PostgreSQL e apresenta os resultados em um dashboard interativo construído com Streamlit.
 
-**Status:** em desenvolvimento. As Etapas 1 (extração) e 2 (transformação e categorização) estão concluídas.
+**Status:** em desenvolvimento. As Etapas 1 (extração), 2 (transformação e categorização) e 3 (carga em banco de dados) estão concluídas.
 
 ## Sumário
 
@@ -15,13 +15,14 @@ Pipeline de dados (ETL) em Python que reúne extratos bancários e faturas de ca
 5. [Formatos de entrada](#formatos-de-entrada)
 6. [Transformação](#transformação)
 7. [Regras de categorização](#regras-de-categorização)
-8. [Estrutura do projeto](#estrutura-do-projeto)
-9. [Como executar](#como-executar)
-10. [Testes automatizados](#testes-automatizados)
-11. [Integração contínua](#integração-contínua)
-12. [Privacidade dos dados](#privacidade-dos-dados)
-13. [Roteiro de desenvolvimento](#roteiro-de-desenvolvimento)
-14. [Autor](#autor)
+8. [Carga e banco de dados](#carga-e-banco-de-dados)
+9. [Estrutura do projeto](#estrutura-do-projeto)
+10. [Como executar](#como-executar)
+11. [Testes automatizados](#testes-automatizados)
+12. [Integração contínua](#integração-contínua)
+13. [Privacidade dos dados](#privacidade-dos-dados)
+14. [Roteiro de desenvolvimento](#roteiro-de-desenvolvimento)
+15. [Autor](#autor)
 
 ## Contexto
 
@@ -61,7 +62,7 @@ Cada etapa é implementada em um módulo independente e coberta por testes autom
 | Linguagem | Python 3.11 ou superior |
 | Manipulação de dados | pandas |
 | Testes | pytest |
-| Banco de dados | PostgreSQL (Etapa 3) |
+| Banco de dados | SQLAlchemy, com SQLite (local) e PostgreSQL |
 | Dashboard | Streamlit (Etapa 4) |
 | Integração contínua | GitHub Actions |
 | Contêineres | Docker (Etapa 5) |
@@ -135,6 +136,45 @@ streaming;Assinaturas
 - Transações sem regra correspondente recebem `Outros` (saídas) ou `Outras entradas` (entradas).
 - As categorias `Salário` e `Outras entradas` geram o tipo `receita`; `Transferência` gera o tipo `transferencia`; as demais geram o tipo `despesa`.
 
+## Carga e banco de dados
+
+As transações transformadas são gravadas na tabela `transacoes` por meio do SQLAlchemy. O mesmo código funciona com dois bancos, escolhidos pela variável de ambiente `DATABASE_URL`:
+
+| Banco | Uso | Valor de `DATABASE_URL` |
+|---|---|---|
+| SQLite | Padrão; um arquivo local, sem instalação | `sqlite:///dados/organizador.db` (usado quando a variável não está definida) |
+| PostgreSQL | Integração contínua e implantação | `postgresql+psycopg://usuario:senha@host:5432/organizador` |
+
+### Estrutura da tabela
+
+| Coluna | Tipo | Descrição |
+|---|---|---|
+| `id` | inteiro | Identificador gerado pelo banco |
+| `chave` | texto (64), único | Identidade da transação, usada na carga incremental |
+| `data` | data | Data da transação |
+| `mes` | texto (7) | Mês no formato `AAAA-MM` |
+| `descricao` | texto | Descrição original, sem espaços repetidos |
+| `valor` | decimal (12, 2) | Valor exato em reais, sem erros de arredondamento |
+| `categoria` | texto | Categoria atribuída pelas regras |
+| `tipo` | texto | `receita`, `despesa` ou `transferencia` |
+| `origem` | texto | `conta` ou `cartao` |
+| `arquivo` | texto | Arquivo de onde a transação foi importada |
+| `importado_em` | data e hora | Momento da importação |
+
+As colunas `data` e `mes` são indexadas, pois são os filtros mais usados nas consultas do dashboard.
+
+### Carga incremental
+
+Cada transação recebe uma chave calculada (SHA-256) a partir da data, da descrição normalizada, do valor, da origem e do número de ocorrência, que diferencia compras idênticas no mesmo dia. Como a chave é única no banco, importar novamente um arquivo, ou um extrato que se sobrepõe a outro já importado, grava apenas as transações inéditas:
+
+```
+$ python -m organizador importar dados/exemplo
+Importação concluída: 54 transações novas, 0 já existentes.
+
+$ python -m organizador importar dados/exemplo
+Importação concluída: 0 transações novas, 54 já existentes.
+```
+
 ## Estrutura do projeto
 
 ```
@@ -143,7 +183,8 @@ organizador-gastos/
 │   ├── __init__.py
 │   ├── __main__.py        # execução pela linha de comando
 │   ├── extracao.py        # leitura e padronização dos arquivos
-│   └── transformacao.py   # limpeza, duplicidades e categorização
+│   ├── transformacao.py   # limpeza, duplicidades e categorização
+│   └── carga.py           # gravação incremental no banco de dados
 ├── dados/
 │   └── exemplo/           # dados fictícios para demonstração
 │       ├── extrato_conta.csv
@@ -152,7 +193,8 @@ organizador-gastos/
 │   └── categorias.csv     # regras de categorização editáveis
 ├── tests/
 │   ├── test_extracao.py
-│   └── test_transformacao.py
+│   ├── test_transformacao.py
+│   └── test_carga.py
 ├── .github/workflows/
 │   └── ci.yml             # integração contínua
 ├── requirements.txt
@@ -169,7 +211,13 @@ cd organizador-gastos
 python -m venv .venv
 .venv\Scripts\activate        # Windows (no Linux/macOS: source .venv/bin/activate)
 pip install -r requirements.txt
-python -m organizador dados/exemplo
+python -m organizador importar dados/exemplo
+```
+
+O comando executa o pipeline completo (extração, transformação e carga) e mostra o resumo do banco. Para consultar o resumo sem importar novos arquivos:
+
+```bash
+python -m organizador resumo
 ```
 
 Saída esperada:
@@ -199,20 +247,28 @@ Gastos por categoria:
 python -m pytest
 ```
 
-O projeto possui 41 testes automatizados, organizados por etapa:
+O projeto possui 49 testes automatizados, organizados por etapa:
 
 | Arquivo | O que verifica |
 |---|---|
 | `test_extracao.py` | Conversão de valores no padrão brasileiro, leitura de cada formato, inversão de sinal da fatura, detecção automática do formato (inclusive arquivos salvos pelo Excel com marca BOM) e rejeição de arquivos inválidos |
 | `test_transformacao.py` | Normalização de textos, categorização e prioridade das regras, remoção de duplicidades entre arquivos sem descartar compras legítimas, exclusão das transferências dos gastos e efeito dos estornos |
+| `test_carga.py` | Geração das chaves, primeira importação, reimportação sem duplicidades, carga incremental, preservação de valores com centavos e leitura dos dados gravados |
+
+Os testes de carga usam um banco SQLite temporário. Para executá-los com PostgreSQL, basta definir a variável `TEST_DATABASE_URL`.
 
 ## Integração contínua
 
-A cada push na branch `main` e a cada pull request, o [GitHub Actions](.github/workflows/ci.yml) executa a suíte de testes em quatro versões do Python (3.11, 3.12, 3.13 e 3.14) e roda o pipeline completo com os dados de exemplo.
+A cada push na branch `main` e a cada pull request, o [GitHub Actions](.github/workflows/ci.yml) executa dois jobs:
+
+| Job | O que faz |
+|---|---|
+| Testes (Python 3.11 a 3.14) | Executa a suíte com SQLite em quatro versões do Python e roda o pipeline com os dados de exemplo |
+| Testes com PostgreSQL | Sobe um PostgreSQL 17 em contêiner, executa a suíte contra ele e importa os dados de exemplo duas vezes, verificando que a segunda importação não grava nenhuma transação duplicada |
 
 ## Privacidade dos dados
 
-Os arquivos em `dados/exemplo/` são **inteiramente fictícios**. Extratos e faturas reais devem ser colocados em `dados/pessoais/`, pasta incluída no `.gitignore` e que, portanto, nunca é enviada ao repositório.
+Os arquivos em `dados/exemplo/` são **inteiramente fictícios**. Extratos e faturas reais devem ser colocados em `dados/pessoais/`, pasta incluída no `.gitignore` e que, portanto, nunca é enviada ao repositório. O banco SQLite local (`*.db`) também é ignorado pelo Git.
 
 ## Roteiro de desenvolvimento
 
@@ -220,7 +276,7 @@ Os arquivos em `dados/exemplo/` são **inteiramente fictícios**. Extratos e fat
 |---|---|---|
 | 1 | Estrutura do projeto, dados de exemplo e extração dos arquivos | Concluída |
 | 2 | Transformação: limpeza, remoção de duplicidades, categorização por regras e integração contínua | Concluída |
-| 3 | Carga em PostgreSQL com importação incremental | Planejada |
+| 3 | Carga em banco de dados (SQLite e PostgreSQL) com importação incremental | Concluída |
 | 4 | Dashboard interativo com Streamlit | Planejada |
 | 5 | Execução com Docker Compose | Planejada |
 
