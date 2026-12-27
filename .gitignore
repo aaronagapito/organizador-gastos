@@ -1,0 +1,19 @@
+### Python ###
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+### Dados pessoais ###
+# Extratos e faturas reais NUNCA devem ir para o GitHub.
+# Coloque os seus arquivos em dados/pessoais/ (pasta ignorada pelo Git).
+dados/pessoais/
+
+### Variáveis de ambiente ###
+.env
+
+### IDEs ###
+.vscode/
+.idea/

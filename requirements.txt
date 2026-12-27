@@ -1,0 +1,5 @@
+# Manipulação de dados
+pandas>=2.2
+
+# Testes automatizados
+pytest>=8.0
