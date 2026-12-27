@@ -11,6 +11,9 @@ venv/
 # Coloque os seus arquivos em dados/pessoais/ (pasta ignorada pelo Git).
 dados/pessoais/
 
+### Banco de dados local (SQLite) ###
+*.db
+
 ### Variáveis de ambiente ###
 .env
 

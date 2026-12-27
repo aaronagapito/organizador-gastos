@@ -1,5 +1,9 @@
 # Manipulação de dados
 pandas>=2.2
 
+# Acesso a banco de dados (SQLite e PostgreSQL)
+sqlalchemy>=2.0
+psycopg[binary]>=3.2
+
 # Testes automatizados
 pytest>=8.0
