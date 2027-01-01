@@ -4,7 +4,9 @@
 
 Pipeline de dados (ETL) em Python que reúne extratos bancários e faturas de cartão de crédito, padroniza e categoriza as transações, armazena o histórico em um banco PostgreSQL e apresenta os resultados em um dashboard interativo construído com Streamlit.
 
-**Status:** em desenvolvimento. As Etapas 1 (extração), 2 (transformação e categorização) e 3 (carga em banco de dados) estão concluídas.
+**Status:** em desenvolvimento. As Etapas 1 (extração), 2 (transformação e categorização), 3 (carga em banco de dados) e 4 (dashboard) estão concluídas.
+
+![Dashboard do Organizador de Gastos](docs/dashboard.png)
 
 ## Sumário
 
@@ -16,13 +18,14 @@ Pipeline de dados (ETL) em Python que reúne extratos bancários e faturas de ca
 6. [Transformação](#transformação)
 7. [Regras de categorização](#regras-de-categorização)
 8. [Carga e banco de dados](#carga-e-banco-de-dados)
-9. [Estrutura do projeto](#estrutura-do-projeto)
-10. [Como executar](#como-executar)
-11. [Testes automatizados](#testes-automatizados)
-12. [Integração contínua](#integração-contínua)
-13. [Privacidade dos dados](#privacidade-dos-dados)
-14. [Roteiro de desenvolvimento](#roteiro-de-desenvolvimento)
-15. [Autor](#autor)
+9. [Dashboard](#dashboard)
+10. [Estrutura do projeto](#estrutura-do-projeto)
+11. [Como executar](#como-executar)
+12. [Testes automatizados](#testes-automatizados)
+13. [Integração contínua](#integração-contínua)
+14. [Privacidade dos dados](#privacidade-dos-dados)
+15. [Roteiro de desenvolvimento](#roteiro-de-desenvolvimento)
+16. [Autor](#autor)
 
 ## Contexto
 
@@ -63,7 +66,7 @@ Cada etapa é implementada em um módulo independente e coberta por testes autom
 | Manipulação de dados | pandas |
 | Testes | pytest |
 | Banco de dados | SQLAlchemy, com SQLite (local) e PostgreSQL |
-| Dashboard | Streamlit (Etapa 4) |
+| Dashboard | Streamlit e Plotly |
 | Integração contínua | GitHub Actions |
 | Contêineres | Docker (Etapa 5) |
 
@@ -175,6 +178,24 @@ $ python -m organizador importar dados/exemplo
 Importação concluída: 0 transações novas, 54 já existentes.
 ```
 
+## Dashboard
+
+O dashboard, construído com Streamlit e Plotly, lê as transações diretamente do banco de dados e apresenta:
+
+| Elemento | Conteúdo |
+|---|---|
+| Indicadores | Receitas, despesas, saldo e quantidade de transações do período filtrado |
+| Receitas e despesas por mês | Barras agrupadas que comparam entradas e saídas em cada mês |
+| Despesas por categoria | Ranking das categorias com maior gasto, com valores em reais |
+| Evolução das despesas por categoria | Barras empilhadas que mostram a composição dos gastos ao longo dos meses |
+| Maiores despesas | Tabela com os dez maiores gastos do período |
+
+A barra lateral permite filtrar por mês, categoria e origem (conta ou cartão). Transferências não entram nos totais, pelo mesmo critério da transformação.
+
+Se o banco estiver vazio na primeira execução, o dashboard importa automaticamente os dados de exemplo, de modo que possa ser avaliado imediatamente após a instalação.
+
+Os cálculos exibidos (indicadores, agrupamentos e rankings) ficam no módulo `organizador/analise.py`, separados da interface, o que permite testá-los de forma independente.
+
 ## Estrutura do projeto
 
 ```
@@ -184,7 +205,9 @@ organizador-gastos/
 │   ├── __main__.py        # execução pela linha de comando
 │   ├── extracao.py        # leitura e padronização dos arquivos
 │   ├── transformacao.py   # limpeza, duplicidades e categorização
-│   └── carga.py           # gravação incremental no banco de dados
+│   ├── carga.py           # gravação incremental no banco de dados
+│   └── analise.py         # cálculos exibidos no dashboard
+├── dashboard.py           # interface em Streamlit
 ├── dados/
 │   └── exemplo/           # dados fictícios para demonstração
 │       ├── extrato_conta.csv
@@ -194,7 +217,11 @@ organizador-gastos/
 ├── tests/
 │   ├── test_extracao.py
 │   ├── test_transformacao.py
-│   └── test_carga.py
+│   ├── test_carga.py
+│   ├── test_analise.py
+│   └── test_dashboard.py
+├── docs/
+│   └── dashboard.png
 ├── .github/workflows/
 │   └── ci.yml             # integração contínua
 ├── requirements.txt
@@ -218,6 +245,12 @@ O comando executa o pipeline completo (extração, transformação e carga) e mo
 
 ```bash
 python -m organizador resumo
+```
+
+Para abrir o dashboard no navegador (endereço `http://localhost:8501`):
+
+```bash
+streamlit run dashboard.py
 ```
 
 Saída esperada:
@@ -247,13 +280,15 @@ Gastos por categoria:
 python -m pytest
 ```
 
-O projeto possui 49 testes automatizados, organizados por etapa:
+O projeto possui 60 testes automatizados, organizados por etapa:
 
 | Arquivo | O que verifica |
 |---|---|
 | `test_extracao.py` | Conversão de valores no padrão brasileiro, leitura de cada formato, inversão de sinal da fatura, detecção automática do formato (inclusive arquivos salvos pelo Excel com marca BOM) e rejeição de arquivos inválidos |
 | `test_transformacao.py` | Normalização de textos, categorização e prioridade das regras, remoção de duplicidades entre arquivos sem descartar compras legítimas, exclusão das transferências dos gastos e efeito dos estornos |
 | `test_carga.py` | Geração das chaves, primeira importação, reimportação sem duplicidades, carga incremental, preservação de valores com centavos e leitura dos dados gravados |
+| `test_analise.py` | Formatação em reais, filtros, indicadores, resumo mensal, agrupamentos por categoria e ranking das maiores despesas |
+| `test_dashboard.py` | Execução do dashboard sem navegador (`AppTest` do Streamlit), verificando a importação automática dos dados de exemplo e os valores exibidos nos indicadores |
 
 Os testes de carga usam um banco SQLite temporário. Para executá-los com PostgreSQL, basta definir a variável `TEST_DATABASE_URL`.
 
@@ -277,7 +312,7 @@ Os arquivos em `dados/exemplo/` são **inteiramente fictícios**. Extratos e fat
 | 1 | Estrutura do projeto, dados de exemplo e extração dos arquivos | Concluída |
 | 2 | Transformação: limpeza, remoção de duplicidades, categorização por regras e integração contínua | Concluída |
 | 3 | Carga em banco de dados (SQLite e PostgreSQL) com importação incremental | Concluída |
-| 4 | Dashboard interativo com Streamlit | Planejada |
+| 4 | Dashboard interativo com Streamlit | Concluída |
 | 5 | Execução com Docker Compose | Planejada |
 
 ## Autor
