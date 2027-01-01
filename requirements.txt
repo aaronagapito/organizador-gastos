@@ -5,5 +5,9 @@ pandas>=2.2
 sqlalchemy>=2.0
 psycopg[binary]>=3.2
 
+# Dashboard
+streamlit>=1.40
+plotly>=5.24
+
 # Testes automatizados
 pytest>=8.0
