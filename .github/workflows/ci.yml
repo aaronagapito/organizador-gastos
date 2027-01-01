@@ -79,3 +79,46 @@ jobs:
           python -m organizador importar dados/exemplo
           python -m organizador importar dados/exemplo | tee saida.txt
           grep -q "0 transações novas, 54 já existentes" saida.txt
+
+  docker:
+    name: Testar com Docker Compose
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Subir o dashboard e o PostgreSQL
+        run: docker compose up -d --build
+
+      - name: Esperar o dashboard ficar no ar
+        run: |
+          for tentativa in $(seq 1 60); do
+            if curl -s http://localhost:8501/_stcore/health | grep -q "ok"; then
+              echo "Dashboard no ar após $tentativa tentativa(s)"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "O dashboard não ficou no ar a tempo"
+          exit 1
+
+      - name: Conferir os dados gravados no PostgreSQL
+        run: |
+          docker compose exec -T app python -m organizador resumo | tee resumo.txt
+          grep -q "Transações: 54" resumo.txt
+
+      - name: Reiniciar o app (a nova importação não deve duplicar nada)
+        run: |
+          docker compose restart app
+          sleep 15
+          docker compose logs app | grep "0 transações novas, 54 já existentes"
+          docker compose exec -T app python -m organizador resumo | grep -q "Transações: 54"
+
+      - name: Mostrar os logs em caso de falha
+        if: failure()
+        run: docker compose logs
+
+      - name: Desligar os contêineres
+        if: always()
+        run: docker compose down -v

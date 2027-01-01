@@ -1,0 +1,40 @@
+# Sobe o dashboard com um banco PostgreSQL, com um único comando:
+#   docker compose up --build
+#
+# Dashboard: http://localhost:8501
+# Os valores podem ser trocados em um arquivo .env (veja .env.example).
+
+services:
+  db:
+    image: postgres:17
+    container_name: organizador-db
+    environment:
+      POSTGRES_DB: ${DB_NOME:-organizador}
+      POSTGRES_USER: ${DB_USUARIO:-organizador}
+      POSTGRES_PASSWORD: ${DB_SENHA:-organizador}
+    volumes:
+      - dados-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USUARIO:-organizador} -d ${DB_NOME:-organizador}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    container_name: organizador-app
+    depends_on:
+      db:
+        condition: service_healthy   # só liga o app quando o banco estiver pronto
+    environment:
+      DATABASE_URL: postgresql+psycopg://${DB_USUARIO:-organizador}:${DB_SENHA:-organizador}@db:5432/${DB_NOME:-organizador}
+      PASTA_IMPORTACAO: ${PASTA_IMPORTACAO:-dados/exemplo}
+    ports:
+      - "8501:8501"
+    # Para importar os seus próprios extratos, coloque os arquivos em dados/pessoais,
+    # tire o "#" das duas linhas abaixo e defina PASTA_IMPORTACAO=dados/pessoais no .env
+    # volumes:
+    #   - ./dados/pessoais:/app/dados/pessoais:ro
+
+volumes:
+  dados-postgres:   # mantém os dados do banco entre um "up" e outro
