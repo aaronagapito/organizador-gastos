@@ -1,10 +1,13 @@
 # Organizador de Gastos
 
 [![CI](https://github.com/aaronagapito/organizador-gastos/actions/workflows/ci.yml/badge.svg)](https://github.com/aaronagapito/organizador-gastos/actions/workflows/ci.yml)
+[![Dashboard online](https://img.shields.io/badge/Dashboard-online-FF4B4B?logo=streamlit&logoColor=white)](https://organizador-gastos-aaron.streamlit.app)
 
 Pipeline de dados (ETL) em Python que reúne extratos bancários e faturas de cartão de crédito, padroniza e categoriza as transações, armazena o histórico em um banco PostgreSQL e apresenta os resultados em um dashboard interativo construído com Streamlit.
 
 **Status:** as cinco etapas do roteiro estão concluídas: extração, transformação e categorização, carga em banco de dados, dashboard e execução com Docker.
+
+**Demonstração online:** [organizador-gastos-aaron.streamlit.app](https://organizador-gastos-aaron.streamlit.app), publicada no Streamlit Community Cloud com os dados de exemplo.
 
 ![Dashboard do Organizador de Gastos](docs/dashboard.png)
 
@@ -193,7 +196,7 @@ O dashboard, construído com Streamlit e Plotly, lê as transações diretamente
 
 A barra lateral permite filtrar por mês, categoria e origem (conta ou cartão). Transferências não entram nos totais, pelo mesmo critério da transformação.
 
-Se o banco estiver vazio na primeira execução, o dashboard importa automaticamente os dados de exemplo, de modo que possa ser avaliado imediatamente após a instalação.
+Se o banco estiver vazio na primeira execução, o dashboard importa automaticamente os dados de exemplo, de modo que possa ser avaliado imediatamente após a instalação. É esse comportamento que permite a [versão publicada](https://organizador-gastos-aaron.streamlit.app) funcionar sem configuração adicional: sem a variável `DATABASE_URL`, o dashboard usa SQLite e carrega os dados de exemplo ao iniciar.
 
 Os cálculos exibidos (indicadores, agrupamentos e rankings) ficam no módulo `organizador/analise.py`, separados da interface, o que permite testá-los de forma independente.
 
