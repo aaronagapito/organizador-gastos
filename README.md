@@ -4,7 +4,7 @@
 
 Pipeline de dados (ETL) em Python que reúne extratos bancários e faturas de cartão de crédito, padroniza e categoriza as transações, armazena o histórico em um banco PostgreSQL e apresenta os resultados em um dashboard interativo construído com Streamlit.
 
-**Status:** em desenvolvimento. As Etapas 1 (extração), 2 (transformação e categorização), 3 (carga em banco de dados) e 4 (dashboard) estão concluídas.
+**Status:** as cinco etapas do roteiro estão concluídas: extração, transformação e categorização, carga em banco de dados, dashboard e execução com Docker.
 
 ![Dashboard do Organizador de Gastos](docs/dashboard.png)
 
@@ -20,12 +20,13 @@ Pipeline de dados (ETL) em Python que reúne extratos bancários e faturas de ca
 8. [Carga e banco de dados](#carga-e-banco-de-dados)
 9. [Dashboard](#dashboard)
 10. [Estrutura do projeto](#estrutura-do-projeto)
-11. [Como executar](#como-executar)
-12. [Testes automatizados](#testes-automatizados)
-13. [Integração contínua](#integração-contínua)
-14. [Privacidade dos dados](#privacidade-dos-dados)
-15. [Roteiro de desenvolvimento](#roteiro-de-desenvolvimento)
-16. [Autor](#autor)
+11. [Executando com Docker](#executando-com-docker)
+12. [Como executar sem Docker](#como-executar-sem-docker)
+13. [Testes automatizados](#testes-automatizados)
+14. [Integração contínua](#integração-contínua)
+15. [Privacidade dos dados](#privacidade-dos-dados)
+16. [Roteiro de desenvolvimento](#roteiro-de-desenvolvimento)
+17. [Autor](#autor)
 
 ## Contexto
 
@@ -68,7 +69,7 @@ Cada etapa é implementada em um módulo independente e coberta por testes autom
 | Banco de dados | SQLAlchemy, com SQLite (local) e PostgreSQL |
 | Dashboard | Streamlit e Plotly |
 | Integração contínua | GitHub Actions |
-| Contêineres | Docker (Etapa 5) |
+| Contêineres | Docker e Docker Compose |
 
 ## Formatos de entrada
 
@@ -208,6 +209,9 @@ organizador-gastos/
 │   ├── carga.py           # gravação incremental no banco de dados
 │   └── analise.py         # cálculos exibidos no dashboard
 ├── dashboard.py           # interface em Streamlit
+├── Dockerfile             # imagem da aplicação
+├── docker-compose.yml     # aplicação e PostgreSQL
+├── .env.example           # modelo das variáveis de ambiente
 ├── dados/
 │   └── exemplo/           # dados fictícios para demonstração
 │       ├── extrato_conta.csv
@@ -228,7 +232,27 @@ organizador-gastos/
 └── pytest.ini
 ```
 
-## Como executar
+## Executando com Docker
+
+Com o [Docker](https://docs.docker.com/get-docker/) instalado, o dashboard e o banco PostgreSQL sobem com um único comando, sem instalar Python nem PostgreSQL:
+
+```bash
+git clone https://github.com/aaronagapito/organizador-gastos.git
+cd organizador-gastos
+docker compose up --build
+```
+
+O dashboard fica disponível em `http://localhost:8501`. Ao iniciar, o contêiner executa o pipeline sobre a pasta configurada (por padrão, os dados de exemplo) e grava o resultado no PostgreSQL; como a carga é incremental, reiniciar o contêiner não duplica transações. Para desligar, use `docker compose down` (os dados do banco são mantidos em um volume; `docker compose down -v` os apaga).
+
+| Arquivo | Função |
+|---|---|
+| [`Dockerfile`](Dockerfile) | Imagem baseada em `python:3.13-slim`, com as dependências em uma camada separada do código, execução por um usuário sem privilégios de administrador e verificação de saúde do Streamlit |
+| [`docker-compose.yml`](docker-compose.yml) | Sobe o PostgreSQL 17 e a aplicação; a aplicação só inicia quando o banco responde à verificação de saúde |
+| [`.env.example`](.env.example) | Modelo das variáveis de ambiente: credenciais do banco e pasta a importar |
+
+Para importar os seus próprios extratos, coloque os arquivos em `dados/pessoais/`, descomente o volume indicado no `docker-compose.yml` e defina `PASTA_IMPORTACAO=dados/pessoais` em um arquivo `.env` (copiado de `.env.example`).
+
+## Como executar sem Docker
 
 Pré-requisito: Python 3.11 ou superior.
 
@@ -294,12 +318,13 @@ Os testes de carga usam um banco SQLite temporário. Para executá-los com Postg
 
 ## Integração contínua
 
-A cada push na branch `main` e a cada pull request, o [GitHub Actions](.github/workflows/ci.yml) executa dois jobs:
+A cada push na branch `main` e a cada pull request, o [GitHub Actions](.github/workflows/ci.yml) executa três jobs:
 
 | Job | O que faz |
 |---|---|
 | Testes (Python 3.11 a 3.14) | Executa a suíte com SQLite em quatro versões do Python e roda o pipeline com os dados de exemplo |
 | Testes com PostgreSQL | Sobe um PostgreSQL 17 em contêiner, executa a suíte contra ele e importa os dados de exemplo duas vezes, verificando que a segunda importação não grava nenhuma transação duplicada |
+| Testar com Docker Compose | Monta a imagem, sobe a aplicação e o banco, aguarda o dashboard responder, confere as 54 transações gravadas no PostgreSQL e reinicia a aplicação para verificar que a nova importação não duplica dados |
 
 ## Privacidade dos dados
 
@@ -313,7 +338,7 @@ Os arquivos em `dados/exemplo/` são **inteiramente fictícios**. Extratos e fat
 | 2 | Transformação: limpeza, remoção de duplicidades, categorização por regras e integração contínua | Concluída |
 | 3 | Carga em banco de dados (SQLite e PostgreSQL) com importação incremental | Concluída |
 | 4 | Dashboard interativo com Streamlit | Concluída |
-| 5 | Execução com Docker Compose | Planejada |
+| 5 | Execução com Docker Compose, validada no CI | Concluída |
 
 ## Autor
 
